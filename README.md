@@ -4,6 +4,8 @@ SCSE3040 MLOps, Group G217. Forecast daily loaf sales for the Station Road,
 Mall Road, and College Gate outlets. The dashboard combines a forecast form
 with mean absolute error (MAE), per-outlet error, and feature drift.
 
+[Group G217 viva guide (PDF)](output/pdf/MP151-Breadline-Viva-Guide.pdf)
+
 ## Run the dashboard
 
 From this directory with Python 3.12:
@@ -25,6 +27,13 @@ The dashboard still shows historical monitoring figures from
 `POST /predict` accepts eight feature fields with strict validation and returns
 the estimated number of loaves, model version, and serving mode. `GET /health`
 checks the HTTP service and `GET /api/model` reports forecast availability.
+
+## What-if comparison
+
+Run a forecast, open **Scenarios**, and change any of the eight inputs.
+**Compare forecast** shows the baseline, the scenario, and their difference
+in whole loaves. Both estimates use the same prediction API. The main
+forecast stays available for translation and planning tips.
 
 ## Train and score
 
