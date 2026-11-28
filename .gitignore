@@ -27,3 +27,7 @@ Thumbs.db
 # Machine-local SQLite state
 mlflow.db-shm
 mlflow.db-wal
+
+# Local credentials and Compose settings
+.env
+.env.*
