@@ -9,3 +9,7 @@ mlartifacts
 mlflow.db*
 **/__pycache__
 .pytest_cache
+
+# Local credentials and Compose settings
+.env
+.env.*
