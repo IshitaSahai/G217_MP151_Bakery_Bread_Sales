@@ -1,15 +1,19 @@
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 import json
 import logging
+from math import floor
 import os
 
+import httpx
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.demo import build_demo_model
+from app.planning import Planner, PlanningResult, PlanningUnavailable
+from app.sarvam import LANGUAGES, Sarvam, SarvamError
 from app.schemas import PredictionRequest, PredictionResponse
 from mp151.config import load_params, resolve_path
 
@@ -46,7 +50,34 @@ async def lifespan(app: FastAPI):
             "monitoring": findings["monitoring"],
         }
     logger.info("MP151 forecast mode is %s", app.state.mode)
-    yield
+    app.state.sarvam = None
+    app.state.planner = None
+    with ExitStack() as clients:
+        sarvam_key = os.getenv("SARVAM_API_KEY", "").strip()
+        if sarvam_key:
+            sarvam_client = clients.enter_context(httpx.Client(
+                base_url="https://api.sarvam.ai",
+                headers={"api-subscription-key": sarvam_key},
+                timeout=httpx.Timeout(15, connect=5),
+            ))
+            app.state.sarvam = Sarvam(sarvam_client)
+
+        groq_key = os.getenv("GROQ_API_KEY", "").strip()
+        groq_client = clients.enter_context(httpx.Client(
+            base_url="https://api.groq.com",
+            headers={"Authorization": f"Bearer {groq_key}"},
+            timeout=httpx.Timeout(8, connect=4),
+        )) if groq_key else None
+
+        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+        gemini_client = clients.enter_context(httpx.Client(
+            base_url="https://generativelanguage.googleapis.com",
+            headers={"x-goog-api-key": gemini_key},
+            timeout=httpx.Timeout(15, connect=5),
+        )) if gemini_key else None
+        if groq_client is not None or gemini_client is not None:
+            app.state.planner = Planner(groq_client, gemini_client)
+        yield
 
 
 app = FastAPI(title="MP151 Bread Sales", lifespan=lifespan)
@@ -76,11 +107,70 @@ def monitoring(request: Request):
     return request.app.state.report
 
 
-@app.post("/predict", response_model=PredictionResponse)
-def predict(payload: PredictionRequest, request: Request):
+def predict_sales(payload: PredictionRequest, request: Request) -> PredictionResponse:
     state = request.app.state
     if state.model is None:
         raise HTTPException(503, "The champion model is unavailable. Train it or enable demo mode.")
     values = pd.DataFrame([payload.model_dump()])
     estimate = max(0.0, float(state.model.predict(values)[0]))
     return PredictionResponse(prediction=estimate, model_version=state.model_version, mode=state.mode)
+
+
+@app.post("/predict", response_model=PredictionResponse)
+def predict(payload: PredictionRequest, request: Request):
+    return predict_sales(payload, request)
+
+
+@app.get("/api/dashboard")
+def dashboard_options(request: Request):
+    return {
+        "languages": LANGUAGES if request.app.state.sarvam is not None else {},
+        "planning_enabled": request.app.state.planner is not None,
+        "netdata_url": os.getenv("NETDATA_DASHBOARD_URL"),
+    }
+
+
+@app.post("/api/forecast/translation")
+def localize_forecast(
+    payload: PredictionRequest,
+    request: Request,
+    language: str = "hi-IN",
+    audio: bool = False,
+):
+    if language not in LANGUAGES:
+        raise HTTPException(422, "Choose a supported forecast language.")
+    sarvam = request.app.state.sarvam
+    if sarvam is None:
+        raise HTTPException(503, "Forecast translation is unavailable. Configure SARVAM_API_KEY.")
+
+    result = predict_sales(payload, request)
+    loaves = floor(result.prediction + 0.5)
+    summary = (
+        f"Estimated sales at the {payload.outlet} bakery on this {payload.day_type}: "
+        f"{loaves} loaves of bread. "
+        "Use this estimate as a starting point and adjust the baking plan for any confirmed orders."
+    )
+    if result.mode == "demo":
+        summary += " This example uses simulated data."
+
+    try:
+        if audio:
+            return Response(content=sarvam.speak(summary, language), media_type="audio/mpeg")
+        return {"language": language, "summary": sarvam.translate(summary, language)}
+    except SarvamError:
+        raise HTTPException(502, "Sarvam could not prepare the forecast. Try again shortly.") from None
+
+
+@app.post("/api/forecast/plan", response_model=PlanningResult)
+def plan_production(payload: PredictionRequest, request: Request):
+    planner = request.app.state.planner
+    if planner is None:
+        raise HTTPException(503, "Production planning is unavailable. Configure a provider key.")
+
+    result = predict_sales(payload, request)
+    try:
+        return planner.plan(payload.outlet, payload.day_type, floor(result.prediction + 0.5), result.mode)
+    except PlanningUnavailable as exc:
+        if exc.quota_exhausted:
+            raise HTTPException(429, "The planning services reached their rate limits. Try again later.") from None
+        raise HTTPException(502, "The planning services could not prepare a note. Try again shortly.") from None
