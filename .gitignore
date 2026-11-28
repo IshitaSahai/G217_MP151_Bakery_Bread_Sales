@@ -1,0 +1,29 @@
+# Virtual environment & Python caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Raw training/later CSVs and duplicate root copies (keep originals untouched on disk)
+data/train.csv
+data/later.csv
+data/holdout_features.csv
+data/raw/train.csv
+data/raw/later.csv
+data/processed/
+/findings.yaml
+
+# MLflow local artifact directories (mlflow.db IS committed)
+mlruns/
+mlartifacts/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Machine-local SQLite state
+mlflow.db-shm
+mlflow.db-wal
