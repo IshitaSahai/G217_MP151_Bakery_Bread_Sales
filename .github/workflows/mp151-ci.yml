@@ -15,7 +15,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install -r requirements.txt pytest==9.2.0
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip check
       - run: python -m pytest -q
       - run: node --check frontend/dashboard.js
       - run: node --check frontend/forecast-language.js
