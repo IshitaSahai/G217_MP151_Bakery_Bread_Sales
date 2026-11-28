@@ -103,11 +103,33 @@ docker compose up -d --build
 
 Open Breadline at http://127.0.0.1:8000 and Netdata at
 http://127.0.0.1:19999. The **Server monitoring** section in Breadline also
-links to the local Netdata dashboard. The local agent needs no Cloud
-account. It collects CPU and memory metrics and polls `/health` for API
-availability and response time. On Docker Desktop, host metrics reflect
-the Docker Linux VM. Both ports bind to loopback. Set `APP_PORT` or
-`NETDATA_PORT` in the local environment to choose different ports.
+links to the local Netdata dashboard. The local agent needs no Cloud account. Open the **Metrics** view and search
+for `breadline`, or open **Alerts** for current state and history.
+
+| What to watch | Where it comes from |
+| --- | --- |
+| VM CPU, load, memory, disk and container resource usage | Netdata host and cgroup collectors |
+| Breadline process CPU, RAM and file descriptors | Python process metrics inside the app container |
+| Availability and response time | Netdata checks `/health` and validates its response body |
+| Model readiness | Netdata checks `/ready`, which requires a loaded champion or demo model |
+| HTTP volume, status classes, latency distributions and in-flight requests | Breadline application metrics |
+| Completed forecasts, inference latency, active model, PSI and MAE | Forecast service and its loaded model report |
+| AI configuration, requests, latency, rate limits and provider fallback | Sarvam, Groq and Gemini clients |
+
+Compose enables the app's `/metrics` endpoint and Netdata scrapes it every
+five seconds. For a direct single-process app run, set `MP151_METRICS=1`
+to expose it. Both Compose ports bind to loopback. Set `APP_PORT` or
+`NETDATA_PORT` to choose different ports. On Docker Desktop, host metrics
+reflect the Docker Linux VM. The `netdata-lib` and `netdata-cache` volumes
+keep chart and alert history across restarts. Netdata’s anomaly detection
+learns from collected time-series history once enough samples accumulate.
+
+Breadline has local warning and critical thresholds for API availability,
+model readiness, health-check latency, HTTP 5xx rates, AI rate limits and
+provider fallback. The feature-drift alert activates when a generated
+training report is loaded. The bundled historical PSI and MAE appear with
+the `supplied` source label. Thresholds are defined in
+`monitoring/netdata/breadline-health.conf`.
 
 [Netdata official website](https://www.netdata.cloud/) ·
 [Netdata Docker documentation](https://learn.netdata.cloud/docs/netdata-agent/installation/docker)
