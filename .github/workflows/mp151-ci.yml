@@ -19,4 +19,5 @@ jobs:
       - run: python -m pytest -q
       - run: node --check frontend/dashboard.js
       - run: node --check frontend/forecast-language.js
+      - run: node --check frontend/forecast-scenario.js
       - run: docker compose config -q
