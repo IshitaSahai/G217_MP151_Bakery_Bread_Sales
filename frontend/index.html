@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f5fa">
+  <meta name="description" content="A bread sales forecast and model monitoring workspace for Patna Bakers’ Guild.">
+  <title>Breadline | Patna Bakers’ Guild</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="module" src="/assets/dashboard.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Breadline</a>
+      <nav aria-label="Dashboard"><a href="#forecast">Forecast</a><a href="#monitoring">Monitoring</a></nav>
+      <span class="status" id="status" role="status">Checking model</span>
+    </div>
+  </header>
+
+  <main class="shell" id="main">
+    <section class="intro" aria-labelledby="title">
+      <p class="location">Patna Bakers’ Guild <span> / </span> MP151</p>
+      <h1 id="title">Daily bread forecast</h1>
+      <p>Estimate how many loaves will sell at each of the Guild’s three Patna outlets.</p>
+    </section>
+
+    <section class="forecast" id="forecast" aria-label="Daily sales forecast">
+      <form id="forecast-form" class="inputs" aria-labelledby="inputs-title">
+        <div class="section-head">
+          <h2 id="inputs-title">Forecast inputs</h2>
+          <button class="text-button" type="button" id="load-example">Load example</button>
+        </div>
+        <div class="fields">
+          <label>Outlet<select required name="outlet"><option>Station Road</option><option>Mall Road</option><option>College Gate</option></select></label>
+          <label>Day type<select required name="day_type"><option value="weekday">Weekday</option><option value="weekend">Weekend</option><option value="festival" selected>Festival</option></select></label>
+          <label>Bread price <span>(₹)</span><input required name="price_rs" type="number" min="10" step="any" value="40"></label>
+          <label>Temperature <span>(°C)</span><input required name="temp_c" type="number" step="any" value="10.7"></label>
+          <label>Footfall index<input required name="footfall_index" type="number" min="0" step="any" value="59"></label>
+          <label>Nearby competitors<input required name="competitor_shops" type="number" min="0" step="1" value="6"></label>
+          <label>Shelf time <span>(hours)</span><input required name="shelf_hours" type="number" min="0" max="25" step="any" value="12.2"></label>
+          <label>Previous day’s orders<input required name="orders_previous_day" type="number" min="0" step="1" value="173"></label>
+        </div>
+        <div class="form-action">
+          <button class="primary" type="submit" id="submit">Predict sales</button>
+          <p id="error" class="error" role="alert" hidden></p>
+        </div>
+      </form>
+
+      <aside class="result" aria-labelledby="result-title">
+        <h2 id="result-title">Estimated sales</h2>
+        <div class="result-reading" aria-live="polite" aria-atomic="true">
+          <p class="reading"><output id="estimate" form="forecast-form">—</output> <span>loaves</span></p>
+          <p id="result-detail">Run a forecast to see estimated daily sales.</p>
+        </div>
+        <div class="loaf-art" aria-hidden="true"><div><i></i><i></i><i></i><i></i></div></div>
+        <p id="model-note" class="model-note">Checking forecast availability…</p>
+      </aside>
+    </section>
+
+    <section class="monitoring" id="monitoring" aria-labelledby="monitoring-title">
+      <div class="section-head">
+        <div><h2 id="monitoring-title">Model monitoring</h2><p id="report-source" role="status">Loading monitoring results…</p></div>
+      </div>
+      <div class="metric-grid" id="metrics" hidden>
+        <article><h3>Model comparison</h3><p class="metric-number" id="improvement"></p><p class="metric-description" id="decision"></p><ul class="bars" id="comparison"></ul></article>
+        <article><h3>Baseline error by outlet</h3><p class="metric-description">Mean absolute error in loaves</p><ul class="bars" id="outlets"></ul></article>
+        <article><h3>Feature drift</h3><p class="metric-description">Population Stability Index (PSI)</p><ul class="drift-list" id="drift"></ul></article>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer"><span>Patna Bakers’ Guild</span><a href="/docs">API documentation</a></footer>
+</body>
+</html>
