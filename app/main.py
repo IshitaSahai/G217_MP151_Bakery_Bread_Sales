@@ -171,9 +171,11 @@ def predict(payload: PredictionRequest, request: Request):
 
 @app.get("/api/dashboard")
 def dashboard_options(request: Request):
+    planner = request.app.state.planner
     return {
         "languages": LANGUAGES if request.app.state.sarvam is not None else {},
-        "planning_enabled": request.app.state.planner is not None,
+        "planning_enabled": planner is not None,
+        "planning_providers": [name for _, name, _ in planner.providers] if planner is not None else [],
         "netdata_url": os.getenv("NETDATA_DASHBOARD_URL"),
     }
 
