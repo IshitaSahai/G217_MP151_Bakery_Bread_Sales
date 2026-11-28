@@ -1,0 +1,11 @@
+.venv
+.dvc
+.git
+data
+models
+predictions
+mlruns
+mlartifacts
+mlflow.db*
+**/__pycache__
+.pytest_cache

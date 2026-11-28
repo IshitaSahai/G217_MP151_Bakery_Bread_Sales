@@ -1,0 +1,62 @@
+# MP151 findings --- fill in every value, keep every key.
+# The marking tool reads this file. Write null only where the comment says so.
+# Use the exact column names and group values from your data files.
+
+group_id: "G217"          # your group id, e.g. "G042"
+problem_id: "MP151"
+
+data_issues:
+  # For each of the 7 kinds: present: true or false.
+  # If present is false, leave the other values as null.
+  leaking_column:
+    present: false
+    column: null           # the column that must not be used as a feature
+  unit_mixup:
+    present: true
+    column: "price_rs"     # the column recorded in a different unit
+    group_value: "Mall Road"      # the value of outlet whose rows are affected
+    factor: 100            # wrong value = right value x factor
+  sentinel_value:
+    present: true
+    column: "orders_previous_day"
+    value: 9999            # the special number typed instead of a blank
+    count: 41              # how many rows have it
+  duplicate_rows:
+    present: false
+    count: null            # number of EXTRA copies (rows you would delete)
+  stuck_sensor:
+    present: true
+    column: "competitor_shops"
+    start_date: "2026-04-26"       # first date with the stuck value, YYYY-MM-DD
+    end_date: "2026-05-17"         # last date with the stuck value, YYYY-MM-DD
+  target_typos:
+    present: true
+    count: 12              # rows whose target was typed 10 times too big
+  spelling_variants:
+    present: true
+    column: "day_type"
+    true_levels: 3         # how many real categories there are after cleaning
+
+tracking:
+  experiment_name: "mp151-bread-sales"
+  best_run_id: "069d2a6d7c0641b88dfcf66ee8a67ebf"        # the MLflow run id of your v1 model
+  registered_model_name: "mp151-bread-sales"
+  champion_version: 2
+
+monitoring:
+  psi:                     # cleaned train.csv vs later.csv, 10 bins
+    price_rs: 0.071198
+    temp_c: 0.058654
+    footfall_index: 0.021827
+    competitor_shops: 0.011319
+    shelf_hours: 5.281282
+    orders_previous_day: 0.056024
+  most_drifted_feature: "shelf_hours"
+  mae_by_group:            # v1 on later.csv, per value of outlet
+    'Station Road': 149.9663
+    'Mall Road': 19.8497
+    'College Gate': 16.4056
+  worst_served_group: "Station Road"
+  mae_v1_on_check: 63.6293    # v1 on the last 30% of later.csv (by date)
+  mae_v2_on_check: 42.6228    # v2 on the same rows
+  decision: "promote"         # promote or keep

@@ -1,0 +1,38 @@
+paths:
+  raw_train: data/raw/train.csv
+  raw_later: data/raw/later.csv
+  raw_holdout: data/raw/holdout_features.csv
+  clean_train: data/processed/train.csv
+  clean_later: data/processed/later.csv
+  model: models/model.joblib
+  holdout_predictions: predictions/holdout_predictions.csv
+  drift_report: reports/drift_report.json
+data:
+  target_column: loaves_sold
+  date_column: date
+  id_column: record_id
+  group_column: outlet
+  numeric_features: [price_rs, temp_c, footfall_index, competitor_shops, shelf_hours, orders_previous_day]
+  categorical_features: [day_type, outlet]
+cleaning:
+  unit_mixup_column: price_rs
+  unit_mixup_outlet: Mall Road
+  unit_mixup_factor: 100
+  sentinel_column: orders_previous_day
+  sentinel_value: 9999
+  stuck_sensor_column: competitor_shops
+  stuck_sensor_min_run: 20
+  target_typo_threshold: 1000
+  target_typo_factor: 10
+  day_type_aliases:
+    wkday: weekday
+    wknd: weekend
+    fest: festival
+training:
+  experiment: mp151-bread-sales
+  registered_model: mp151-bread-sales
+  seed: 151
+  validation_fraction: 0.2
+  later_train_fraction: 0.7
+  promotion_ratio: 0.92
+  psi_bins: 10
