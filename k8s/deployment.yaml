@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mp151-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mp151-api
+  template:
+    metadata:
+      labels:
+        app: mp151-api
+    spec:
+      containers:
+        - name: api
+          image: mp151-api:1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MP151_DEMO
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
