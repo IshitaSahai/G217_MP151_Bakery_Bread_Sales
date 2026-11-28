@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -47,3 +49,16 @@ def test_requires_model_unless_demo_enabled(monkeypatch, without_artifacts):
     with TestClient(main.app) as client:
         assert client.get("/api/model").json()["mode"] == "unavailable"
         assert client.post("/predict", json=EXAMPLE).status_code == 503
+
+
+def test_prediction_logs_one_json_line(monkeypatch, without_artifacts, capsys):
+    monkeypatch.setenv("MP151_DEMO", "1")
+    with TestClient(main.app) as client:
+        capsys.readouterr()
+        assert client.post("/predict", json=EXAMPLE).status_code == 200
+    lines = [line for line in capsys.readouterr().out.splitlines() if '"prediction"' in line]
+    assert len(lines) == 1
+    entry = json.loads(lines[0])
+    assert entry["message"] == "prediction"
+    assert entry["outlet"] == "Station Road"
+    assert entry["prediction"] > 0

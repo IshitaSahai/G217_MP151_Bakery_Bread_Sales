@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.demo import build_demo_model
+from app.logging_config import prediction_logger
 from app.metrics import MONITORED_ROUTES, Metrics
 from app.planning import Planner, PlanningResult, PlanningUnavailable
 from app.sarvam import LANGUAGES, Sarvam, SarvamError
@@ -21,6 +22,7 @@ from app.schemas import PredictionRequest, PredictionResponse
 from mp151.config import load_params, resolve_path
 
 logger = logging.getLogger(__name__)
+prediction_log = prediction_logger()
 frontend = resolve_path("frontend")
 
 
@@ -156,9 +158,17 @@ def predict_sales(payload: PredictionRequest, request: Request) -> PredictionRes
     state = request.app.state
     if state.model is None:
         raise HTTPException(503, "The champion model is unavailable. Train it or enable demo mode.")
-    values = pd.DataFrame([payload.model_dump()])
+    features = payload.model_dump()
+    start = perf_counter()
     with state.metrics.inference_duration.time():
-        estimate = max(0.0, float(state.model.predict(values)[0]))
+        estimate = max(0.0, float(state.model.predict(pd.DataFrame([features]))[0]))
+    prediction_log.info("prediction", extra={"fields": {
+        **features,
+        "prediction": round(estimate, 2),
+        "model_version": state.model_version,
+        "mode": state.mode,
+        "latency_ms": round((perf_counter() - start) * 1000, 2),
+    }})
     return PredictionResponse(prediction=estimate, model_version=state.model_version, mode=state.mode)
 
 
