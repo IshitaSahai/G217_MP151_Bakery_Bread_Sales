@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Breadline</a>
-      <nav aria-label="Dashboard"><a href="#forecast">Forecast</a><a href="#monitoring">Monitoring</a></nav>
+      <nav aria-label="Dashboard"><a href="#forecast">Forecast</a><a href="#scenarios">Scenarios</a><a href="#monitoring">Monitoring</a></nav>
       <span class="status" id="status" role="status">Checking model</span>
     </div>
   </header>
@@ -79,6 +79,41 @@
       </aside>
     </section>
 
+    <section class="scenario" id="scenarios" aria-labelledby="scenarios-title">
+      <div class="section-head">
+        <h2 id="scenarios-title">What-if comparison</h2>
+      </div>
+      <p class="scenario-intro" id="scenario-empty">Run a forecast to set a baseline for comparison.</p>
+      <div class="scenario-workspace" id="scenario-workspace" hidden>
+        <form id="scenario-form" aria-labelledby="scenario-inputs-title">
+          <div class="section-head">
+            <h3 id="scenario-inputs-title">Scenario inputs</h3>
+            <button class="text-button" type="button" id="scenario-reset">Use baseline inputs</button>
+          </div>
+          <p class="scenario-intro">Edit the inputs you want to test.</p>
+          <div id="scenario-fields"></div>
+          <div class="form-action">
+            <button class="primary" type="submit" id="scenario-submit">Compare forecast</button>
+            <p id="scenario-error" class="error" role="alert" hidden></p>
+          </div>
+        </form>
+        <dl class="scenario-results" aria-live="polite" aria-atomic="true">
+          <div>
+            <dt>Baseline forecast</dt>
+            <dd id="scenario-baseline">—</dd>
+          </div>
+          <div>
+            <dt>Scenario forecast</dt>
+            <dd id="scenario-estimate">—</dd>
+          </div>
+          <div class="scenario-difference">
+            <dt>Difference</dt>
+            <dd id="scenario-difference">—</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
     <section class="monitoring" id="monitoring" aria-labelledby="monitoring-title">
       <div class="section-head">
         <div><h2 id="monitoring-title">Model monitoring</h2><p id="report-source" role="status">Loading monitoring results…</p></div>
@@ -100,6 +135,17 @@
       </div>
     </section>
   </main>
-  <footer class="shell footer"><span>Patna Bakers’ Guild</span><a href="/docs">API documentation</a></footer>
+  <footer class="shell footer">
+    <div class="footer-team">
+      <p>Patna Bakers’ Guild <strong>Group G217</strong></p>
+      <ul role="list" aria-label="Project team">
+        <li>Avni Saini</li>
+        <li>Daksh Kumar</li>
+        <li>Ishita Sahai</li>
+        <li>Parth Gaur</li>
+      </ul>
+    </div>
+    <a href="/docs">API documentation</a>
+  </footer>
 </body>
 </html>
