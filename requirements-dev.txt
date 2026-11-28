@@ -1,5 +1,4 @@
 -r requirements.txt
 dvc==3.67.1
-httpx==0.29.0
 mlflow==3.15.0
 pytest==9.2.0
