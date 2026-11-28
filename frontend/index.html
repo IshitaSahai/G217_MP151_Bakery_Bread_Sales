@@ -54,8 +54,9 @@
           <p class="reading"><output id="estimate" form="forecast-form">—</output> <span>loaves</span></p>
           <p id="result-detail">Run a forecast to see estimated daily sales.</p>
         </div>
+        <p class="ai-credit" id="ai-preview" hidden></p>
         <section class="localization" id="forecast-language" aria-labelledby="language-title" hidden>
-          <h3 id="language-title">Read or listen in your language</h3>
+          <h3 id="language-title">Translate and listen with Sarvam AI</h3>
           <div class="language-actions" id="language-actions" hidden>
             <label for="language">Language</label>
             <select id="language"></select>
@@ -67,7 +68,8 @@
           <audio id="forecast-audio" controls preload="none" aria-label="Spoken forecast" hidden></audio>
         </section>
         <section class="localization" id="production-plan" aria-labelledby="plan-title" hidden>
-          <h3 id="plan-title">Production planning</h3>
+          <h3 id="plan-title">AI production planning</h3>
+          <p class="ai-credit" id="planning-provider"></p>
           <button type="button" class="panel-button" id="generate-plan">Get planning tips</button>
           <p id="planning-status" role="status"></p>
           <ul id="planning-tips" hidden></ul>
