@@ -89,6 +89,37 @@ python -m pytest -q
 
 The tests run without the DVC files.
 
+## Run the tests on Windows
+
+Open PowerShell in the repository root. For a fresh checkout, create a Python
+3.12 environment and install the development dependencies. If Python 3.12 is
+on your PATH as `python`, you can use `python -m venv .venv` for the first
+command. If `.venv` is already set up, start at `pip check`.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+If pytest reports `WinError 5` while writing `.pytest_cache\v\cache\nodeids`,
+the test summary still tells you whether the tests passed. This can happen
+when another Windows account created the cache. To keep caching enabled, give
+pytest a writable cache inside your virtual environment and rerun the suite.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q -o cache_dir=.venv/pytest-cache
+```
+
+Before training on restored data, compare the `Hash` for each CSV with the
+`md5` in its matching DVC pointer. PowerShell displays the hashes in uppercase.
+
+```powershell
+Get-FileHash -Algorithm MD5 -LiteralPath data/raw/train.csv, data/raw/later.csv | Format-List Path, Hash
+Select-String -Pattern 'md5:' -LiteralPath data/raw/train.csv.dvc, data/raw/later.csv.dvc
+```
+
 ## Containers
 
 ```sh
