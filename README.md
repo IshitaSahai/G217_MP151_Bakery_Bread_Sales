@@ -83,3 +83,46 @@ kubectl apply -f k8s/
 kubectl rollout status deployment/mp151-api
 kubectl port-forward service/mp151-svc 8080:80
 ```
+
+## Indian-language forecasts
+
+Set `SARVAM_API_KEY` in the app's environment using a key from your Sarvam
+account. For Docker Compose, export the variable or put it in the local
+`.env` file. Run a forecast, then choose Hindi, Bengali, Marathi, Tamil,
+or Telugu for a translated summary or spoken audio. The model supplies
+the sales estimate. Sarvam receives the generated summary on demand.
+
+[Sarvam translation documentation](https://docs.sarvam.ai/api-reference/text/translate-text)
+and [Sarvam speech documentation](https://docs.sarvam.ai/api-reference/text-to-speech/convert)
+
+## Netdata server monitoring
+
+```sh
+docker compose up -d --build
+```
+
+Open Breadline at http://127.0.0.1:8000 and Netdata at
+http://127.0.0.1:19999. The **Server monitoring** section in Breadline also
+links to the local Netdata dashboard. The local agent needs no Cloud
+account. It collects CPU and memory metrics and polls `/health` for API
+availability and response time. On Docker Desktop, host metrics reflect
+the Docker Linux VM. Both ports bind to loopback. Set `APP_PORT` or
+`NETDATA_PORT` in the local environment to choose different ports.
+
+[Netdata official website](https://www.netdata.cloud/) ·
+[Netdata Docker documentation](https://learn.netdata.cloud/docs/netdata-agent/installation/docker)
+
+## Production planning tips
+
+Set `GROQ_API_KEY`, `GEMINI_API_KEY`, or both in the app environment or
+local Compose `.env` file. After running a forecast, select **Get planning
+tips** for suggestions on staging batches and reviewing orders. The app
+sends the outlet, day type, and estimated loaf count on demand and
+displays which provider returned the suggestions.
+
+Groq's GPT-OSS 20B runs first when configured. Gemini 3.5 Flash-Lite is tried
+if Groq is unavailable, reaches a limit, or returns an invalid note.
+Both models have free-tier allowances subject to account quotas.
+
+[Groq rate limits](https://console.groq.com/docs/rate-limits) ·
+[Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing)
