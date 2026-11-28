@@ -118,3 +118,6 @@ h3 { font-size: 1rem; line-height: 1.4; }
 #planning-status:empty { margin: 0; }
 #planning-tips { padding-left: 20px; }
 #planning-tips li + li { margin-top: 5px; }
+
+.ai-credit { margin-top: 8px; font-size: .875rem; line-height: 1.45; }
+#ai-preview { margin-top: 14px; max-width: 36ch; }
