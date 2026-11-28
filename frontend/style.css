@@ -80,7 +80,11 @@ h3 { font-size: 1rem; line-height: 1.4; }
 .bars li[data-highlight="true"] .bar i { background: #438054; }
 .drift-list li { border-top: 1px solid var(--line); padding-block: 4px; }
 .drift-list li[data-highlight="true"] { color: var(--violet); font-weight: 750; }
-.footer { display: flex; justify-content: space-between; gap: 12px; padding-block: 28px; color: var(--muted); font-size: .875rem; }
+.footer { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; padding-block: 28px; color: var(--muted); font-size: .875rem; }
+.footer-team p, .footer-team ul { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.footer-team strong { color: var(--ink); }
+.footer-team ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.footer-team li { white-space: nowrap; }
 @media (max-width: 800px) {
   .inputs, .result { padding: 22px; }
   .metric-grid { grid-template-columns: 1fr; }
@@ -121,3 +125,18 @@ h3 { font-size: 1rem; line-height: 1.4; }
 
 .ai-credit { margin-top: 8px; font-size: .875rem; line-height: 1.45; }
 #ai-preview { margin-top: 14px; max-width: 36ch; }
+
+.scenario { margin-top: 32px; padding: 24px 30px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); }
+.scenario-intro { margin-top: 8px; color: var(--muted); font-size: .875rem; line-height: 1.45; }
+.scenario-workspace { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 24px; margin-top: 18px; }
+.scenario-results { align-self: start; min-width: 0; margin: 0; padding: 6px 16px; border-radius: 10px; background: var(--paper); }
+.scenario-results div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; padding: 10px 0; }
+.scenario-results div + div { border-top: 1px solid var(--line); }
+.scenario-results dt { font-size: .875rem; }
+.scenario-results dd { margin: 0; overflow-wrap: anywhere; font-weight: 750; font-variant-numeric: tabular-nums; }
+.scenario-difference dd { color: var(--violet); }
+
+@media (max-width: 620px) {
+  .scenario { padding: 22px; }
+  .scenario-workspace { grid-template-columns: 1fr; gap: 18px; }
+}
