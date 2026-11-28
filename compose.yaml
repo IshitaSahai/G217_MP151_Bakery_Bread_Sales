@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    environment:
+      MP151_DEMO: ${MP151_DEMO:-1}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      NETDATA_DASHBOARD_URL: http://127.0.0.1:${NETDATA_PORT:-19999}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+  netdata:
+    image: netdata/netdata:stable
+    hostname: breadline
+    init: true
+    environment:
+      DISABLE_TELEMETRY: "1"
+    ports:
+      - "127.0.0.1:${NETDATA_PORT:-19999}:19999"
+    volumes:
+      - netdata-lib:/var/lib/netdata
+      - netdata-cache:/var/cache/netdata
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - ./monitoring/netdata/httpcheck.conf:/etc/netdata/go.d/httpcheck.conf:ro
+
+volumes:
+  netdata-lib:
+  netdata-cache:
