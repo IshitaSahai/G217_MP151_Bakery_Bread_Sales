@@ -4,6 +4,17 @@ SCSE3040 MLOps, Group G217. Forecast daily loaf sales for the Station Road,
 Mall Road, and College Gate outlets. The dashboard combines a forecast form
 with mean absolute error (MAE), per-outlet error, and feature drift.
 
+| Group | Problem | Faculty |
+| --- | --- | --- |
+| `G217` | `MP151` | Dr. Upasna Joshi (Batch 12) |
+
+| Member | Enrolment number |
+| --- | --- |
+| Avni Saini | `S24CSEU1037` |
+| Daksh Kumar | `S24CSEU1048` |
+| Ishita Sahai | `S24CSEU1050` |
+| Parth Gaur | `S24CSEU1085` |
+
 [Group G217 viva guide (PDF)](output/pdf/MP151-Breadline-Viva-Guide.pdf)
 
 ## Run the dashboard
@@ -25,7 +36,9 @@ The dashboard still shows historical monitoring figures from
 `reports/findings.yaml` until a fresh report is available.
 
 `POST /predict` accepts eight feature fields with strict validation and returns
-the estimated number of loaves, model version, and serving mode. `GET /health`
+the estimated number of loaves, model version, and serving mode. Each forecast
+writes one JSON log line to stdout with the inputs, estimate, model version,
+and latency. `GET /health`
 checks the HTTP service and `GET /api/model` reports forecast availability.
 
 ## What-if comparison
@@ -77,6 +90,15 @@ The tests run without the DVC files.
 ```sh
 docker build -t mp151-api:1.0 .
 docker run --rm -p 8000:8000 -e MP151_DEMO=1 mp151-api:1.0
+```
+
+Every push to `main` that passes the tests also publishes the image to the
+GitHub Container Registry as `ghcr.io/ishitasahai/mp151-api` with the tags
+`1.0`, `latest`, and `sha-<commit>`. It is listed under **Packages** on the
+repository page.
+
+```sh
+docker pull ghcr.io/ishitasahai/mp151-api:1.0
 ```
 
 To serve the champion, mount the trusted model bundle at
