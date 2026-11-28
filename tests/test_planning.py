@@ -42,7 +42,9 @@ def test_planning_provider_order_and_fallback(monkeypatch, without_artifacts, gr
     monkeypatch.setenv("GROQ_API_KEY", "test-groq")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini")
     with TestClient(main.app) as client:
-        assert client.get("/api/dashboard").json()["planning_enabled"]
+        options = client.get("/api/dashboard").json()
+        assert options["planning_enabled"]
+        assert options["planning_providers"] == ["Groq", "Gemini"]
         provider = "Groq" if groq_status == 200 else "Gemini"
         assert client.post("/api/forecast/plan", json=EXAMPLE).json() == {**NOTE, "provider": provider}
         assert client.post("/api/forecast/plan", json=EXAMPLE).json() == {**NOTE, "provider": provider}
