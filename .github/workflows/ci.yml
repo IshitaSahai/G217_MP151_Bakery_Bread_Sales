@@ -22,3 +22,27 @@ jobs:
       - run: node --check frontend/forecast-language.js
       - run: node --check frontend/forecast-scenario.js
       - run: docker compose config -q
+
+  image:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and publish mp151-api to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mp151-api"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.description=MP151 bakery bread sales forecast API" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t mp151-api:1.0 -t "$image:1.0" -t "$image:latest" -t "$image:sha-${GITHUB_SHA::7}" .
+          docker push --all-tags "$image"
