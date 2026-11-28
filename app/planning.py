@@ -35,8 +35,14 @@ class PlanningUnavailable(Exception):
 
 class Planner:
     def __init__(self, groq: httpx.Client | None, gemini: httpx.Client | None, metrics=None):
-        self.groq = groq
-        self.gemini = gemini
+        self.providers = [
+            (client, name, generate)
+            for client, name, generate in (
+                (groq, "Groq", groq_response),
+                (gemini, "Gemini", gemini_response),
+            )
+            if client is not None
+        ]
         self.metrics = metrics
         self.plan = lru_cache(maxsize=128)(self._plan)
 
@@ -46,12 +52,7 @@ class Planner:
             context += " This is a simulated example."
 
         failures = []
-        for client, provider, generate in (
-            (self.groq, "Groq", groq_response),
-            (self.gemini, "Gemini", gemini_response),
-        ):
-            if client is None:
-                continue
+        for client, provider, generate in self.providers:
             if failures and self.metrics is not None:
                 self.metrics.fallbacks.inc()
             try:
