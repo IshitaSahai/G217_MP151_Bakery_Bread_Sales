@@ -54,6 +54,24 @@
           <p class="reading"><output id="estimate" form="forecast-form">—</output> <span>loaves</span></p>
           <p id="result-detail">Run a forecast to see estimated daily sales.</p>
         </div>
+        <section class="localization" id="forecast-language" aria-labelledby="language-title" hidden>
+          <h3 id="language-title">Read or listen in your language</h3>
+          <div class="language-actions" id="language-actions" hidden>
+            <label for="language">Language</label>
+            <select id="language"></select>
+            <button type="button" id="translate">Translate</button>
+            <button type="button" id="listen">Read aloud</button>
+          </div>
+          <p id="language-status" role="status"></p>
+          <p id="localized-summary" aria-live="polite" hidden></p>
+          <audio id="forecast-audio" controls preload="none" aria-label="Spoken forecast" hidden></audio>
+        </section>
+        <section class="localization" id="production-plan" aria-labelledby="plan-title" hidden>
+          <h3 id="plan-title">Production planning</h3>
+          <button type="button" class="panel-button" id="generate-plan">Get planning tips</button>
+          <p id="planning-status" role="status"></p>
+          <ul id="planning-tips" hidden></ul>
+        </section>
         <div class="loaf-art" aria-hidden="true"><div><i></i><i></i><i></i><i></i></div></div>
         <p id="model-note" class="model-note">Checking forecast availability…</p>
       </aside>
@@ -67,6 +85,16 @@
         <article><h3>Model comparison</h3><p class="metric-number" id="improvement"></p><p class="metric-description" id="decision"></p><ul class="bars" id="comparison"></ul></article>
         <article><h3>Baseline error by outlet</h3><p class="metric-description">Mean absolute error in loaves</p><ul class="bars" id="outlets"></ul></article>
         <article><h3>Feature drift</h3><p class="metric-description">Population Stability Index (PSI)</p><ul class="drift-list" id="drift"></ul></article>
+      </div>
+      <div class="server-monitor">
+        <div>
+          <h3>Server monitoring</h3>
+          <p>Host metrics, API availability, and response time in Netdata.</p>
+        </div>
+        <div class="server-links">
+          <a id="netdata-dashboard" target="_blank" rel="noopener noreferrer" hidden>Open Netdata dashboard</a>
+          <a href="https://www.netdata.cloud/" target="_blank" rel="noopener noreferrer">Netdata official website</a>
+        </div>
       </div>
     </section>
   </main>
