@@ -37,6 +37,7 @@ def test_planning_provider_order_and_fallback(monkeypatch, without_artifacts, gr
 
     monkeypatch.setattr(main.httpx, "Client", client_for_provider)
     monkeypatch.setenv("MP151_DEMO", "1")
+    monkeypatch.setenv("MP151_METRICS", "1")
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     monkeypatch.setenv("GROQ_API_KEY", "test-groq")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini")
@@ -45,6 +46,15 @@ def test_planning_provider_order_and_fallback(monkeypatch, without_artifacts, gr
         provider = "Groq" if groq_status == 200 else "Gemini"
         assert client.post("/api/forecast/plan", json=EXAMPLE).json() == {**NOTE, "provider": provider}
         assert client.post("/api/forecast/plan", json=EXAMPLE).json() == {**NOTE, "provider": provider}
+
+        metrics = client.get("/metrics").text
+        outcome = {200: "success", 429: "rate_limited", 503: "error"}[groq_status]
+        assert (
+            f'breadline_provider_calls_total{{operation="plan",outcome="{outcome}",provider="groq"}} 1.0'
+            in metrics
+        )
+        count = float(groq_status != 200)
+        assert f"breadline_planning_fallbacks_total {count}" in metrics
 
     expected = ["api.groq.com"]
     if groq_status != 200:

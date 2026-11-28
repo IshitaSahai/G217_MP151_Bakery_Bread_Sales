@@ -3,6 +3,7 @@ import json
 import logging
 from math import floor
 import os
+from time import perf_counter
 
 import httpx
 import joblib
@@ -10,8 +11,10 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.demo import build_demo_model
+from app.metrics import MONITORED_ROUTES, Metrics
 from app.planning import Planner, PlanningResult, PlanningUnavailable
 from app.sarvam import LANGUAGES, Sarvam, SarvamError
 from app.schemas import PredictionRequest, PredictionResponse
@@ -23,6 +26,8 @@ frontend = resolve_path("frontend")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.metrics = Metrics()
+    app.state.metrics_enabled = os.getenv("MP151_METRICS") == "1"
     params = load_params()
     path = resolve_path(params["paths"]["model"])
     app.state.model = None
@@ -49,6 +54,7 @@ async def lifespan(app: FastAPI):
             "tracking": findings["tracking"],
             "monitoring": findings["monitoring"],
         }
+    app.state.metrics.record_model_report(app.state.mode, app.state.report)
     logger.info("MP151 forecast mode is %s", app.state.mode)
     app.state.sarvam = None
     app.state.planner = None
@@ -60,7 +66,7 @@ async def lifespan(app: FastAPI):
                 headers={"api-subscription-key": sarvam_key},
                 timeout=httpx.Timeout(15, connect=5),
             ))
-            app.state.sarvam = Sarvam(sarvam_client)
+            app.state.sarvam = Sarvam(sarvam_client, app.state.metrics)
 
         groq_key = os.getenv("GROQ_API_KEY", "").strip()
         groq_client = clients.enter_context(httpx.Client(
@@ -76,12 +82,36 @@ async def lifespan(app: FastAPI):
             timeout=httpx.Timeout(15, connect=5),
         )) if gemini_key else None
         if groq_client is not None or gemini_client is not None:
-            app.state.planner = Planner(groq_client, gemini_client)
+            app.state.planner = Planner(groq_client, gemini_client, app.state.metrics)
+        app.state.metrics.provider_enabled.labels("sarvam").set(app.state.sarvam is not None)
+        app.state.metrics.provider_enabled.labels("groq").set(groq_client is not None)
+        app.state.metrics.provider_enabled.labels("gemini").set(gemini_client is not None)
         yield
 
 
 app = FastAPI(title="MP151 Bread Sales", lifespan=lifespan)
 app.mount("/assets", StaticFiles(directory=frontend), name="assets")
+
+
+@app.middleware("http")
+async def record_request_metrics(request: Request, call_next):
+    metrics = getattr(request.app.state, "metrics", None)
+    path = request.url.path
+    if metrics is None or path not in MONITORED_ROUTES:
+        return await call_next(request)
+
+    start = perf_counter()
+    status = 500
+    with metrics.in_flight.track_inprogress():
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            metrics.requests.labels(path, f"{status // 100}xx").inc()
+            metrics.request_duration.labels(path).observe(perf_counter() - start)
+            if status >= 500:
+                metrics.server_errors.inc()
 
 
 @app.get("/", include_in_schema=False)
@@ -92,6 +122,21 @@ def dashboard():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready(request: Request):
+    if request.app.state.model is None:
+        raise HTTPException(503, "The forecast model is unavailable.")
+    return {"status": "ready"}
+
+
+@app.get("/metrics", include_in_schema=False)
+def export_metrics(request: Request):
+    if not request.app.state.metrics_enabled:
+        raise HTTPException(404)
+    content = generate_latest(request.app.state.metrics.registry)
+    return Response(content, headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 
 @app.get("/api/model")
@@ -112,13 +157,16 @@ def predict_sales(payload: PredictionRequest, request: Request) -> PredictionRes
     if state.model is None:
         raise HTTPException(503, "The champion model is unavailable. Train it or enable demo mode.")
     values = pd.DataFrame([payload.model_dump()])
-    estimate = max(0.0, float(state.model.predict(values)[0]))
+    with state.metrics.inference_duration.time():
+        estimate = max(0.0, float(state.model.predict(values)[0]))
     return PredictionResponse(prediction=estimate, model_version=state.model_version, mode=state.mode)
 
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(payload: PredictionRequest, request: Request):
-    return predict_sales(payload, request)
+    result = predict_sales(payload, request)
+    request.app.state.metrics.predictions.labels(result.mode).inc()
+    return result
 
 
 @app.get("/api/dashboard")

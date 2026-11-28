@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.metrics import observe_provider
+
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GROQ_MODEL = "openai/gpt-oss-20b"
 INSTRUCTIONS = (
@@ -32,9 +34,10 @@ class PlanningUnavailable(Exception):
 
 
 class Planner:
-    def __init__(self, groq: httpx.Client | None, gemini: httpx.Client | None):
+    def __init__(self, groq: httpx.Client | None, gemini: httpx.Client | None, metrics=None):
         self.groq = groq
         self.gemini = gemini
+        self.metrics = metrics
         self.plan = lru_cache(maxsize=128)(self._plan)
 
     def _plan(self, outlet: str, day_type: str, loaves: int, mode: str) -> PlanningResult:
@@ -49,8 +52,11 @@ class Planner:
         ):
             if client is None:
                 continue
+            if failures and self.metrics is not None:
+                self.metrics.fallbacks.inc()
             try:
-                note = PlanningNote.model_validate_json(generate(client, context))
+                with observe_provider(self.metrics, provider.lower(), "plan"):
+                    note = PlanningNote.model_validate_json(generate(client, context))
                 return PlanningResult(tips=note.tips, provider=provider)
             except httpx.HTTPStatusError as exc:
                 failures.append(exc.response.status_code == 429)

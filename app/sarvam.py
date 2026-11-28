@@ -6,6 +6,8 @@ from functools import lru_cache
 
 import httpx
 
+from app.metrics import observe_provider
+
 LANGUAGES = {
     "hi-IN": "हिन्दी",
     "bn-IN": "বাংলা",
@@ -20,15 +22,17 @@ class SarvamError(Exception):
 
 
 class Sarvam:
-    def __init__(self, client: httpx.Client):
+    def __init__(self, client: httpx.Client, metrics=None):
         self.client = client
+        self.metrics = metrics
         self.translate = lru_cache(maxsize=128)(self._translate)
 
-    def _post(self, path: str, payload: dict) -> dict:
+    def _post(self, path: str, operation: str, payload: dict) -> dict:
         try:
-            response = self.client.post(path, json=payload)
-            response.raise_for_status()
-            data = response.json()
+            with observe_provider(self.metrics, "sarvam", operation):
+                response = self.client.post(path, json=payload)
+                response.raise_for_status()
+                data = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise SarvamError from exc
         if not isinstance(data, dict):
@@ -36,7 +40,7 @@ class Sarvam:
         return data
 
     def _translate(self, summary: str, language: str) -> str:
-        translation = self._post("/translate", {
+        translation = self._post("/translate", "translate", {
             "input": summary,
             "source_language_code": "en-IN",
             "target_language_code": language,
@@ -47,7 +51,7 @@ class Sarvam:
         return translation
 
     def speak(self, summary: str, language: str) -> bytes:
-        audios = self._post("/text-to-speech", {
+        audios = self._post("/text-to-speech", "speech", {
             "text": self.translate(summary, language),
             "language_code": language,
             "model": "bulbul:v3",
