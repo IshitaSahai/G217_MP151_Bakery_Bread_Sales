@@ -1,4 +1,5 @@
 import { clearLocalizedForecast, configureLanguages, setLocalizedForecast } from "./forecast-language.js";
+import { createScenarioComparison, readForecastInputs } from "./forecast-scenario.js";
 
 const get = (id) => document.getElementById(id);
 const form = get("forecast-form");
@@ -14,12 +15,14 @@ const aiPreview = get("ai-preview");
 const planButton = get("generate-plan");
 const planStatus = get("planning-status");
 const planTips = get("planning-tips");
+const scenario = createScenarioComparison(form, requestForecast, integer);
 
 function clearResult() {
   get("estimate").value = "—";
   get("result-detail").textContent = "Run a forecast to see estimated daily sales.";
   error.hidden = true;
   clearLocalizedForecast();
+  scenario.clear();
   forecastValues = undefined;
   aiPreview.hidden = !aiPreview.textContent;
   planningRequest?.abort();
@@ -50,6 +53,15 @@ async function read(url, options) {
   return body;
 }
 
+function requestForecast(values, signal) {
+  return read("/predict", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(values),
+    signal,
+  });
+}
+
 function showModel(mode, version) {
   const text = {
     demo: ["Demo model", "Demo estimates use simulated training data."],
@@ -64,26 +76,20 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (pending) return;
   clearResult();
-  const values = Object.fromEntries(new FormData(form));
-  for (const input of form.querySelectorAll('input[type="number"]')) {
-    values[input.name] = input.valueAsNumber;
-  }
+  const values = readForecastInputs(form);
   pending = true;
   submit.disabled = true;
   get("load-example").disabled = true;
   for (const field of form.querySelectorAll("input, select")) field.disabled = true;
   submit.textContent = "Predicting…";
   try {
-    const result = await read("/predict", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(values),
-    });
+    const result = await requestForecast(values);
     get("estimate").value = integer.format(result.prediction);
     get("result-detail").textContent = `${values.outlet} / ${values.day_type}`;
     showModel(result.mode, result.model_version);
     setLocalizedForecast(values);
     forecastValues = values;
+    scenario.setBaseline(values, result);
     aiPreview.hidden = true;
     get("production-plan").hidden = !planningEnabled;
   } catch (failure) {
