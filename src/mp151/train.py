@@ -21,6 +21,10 @@ from mp151.cleaning import clean_bakery_dataframe
 from mp151.config import load_params, resolve_path
 from mp151.data_quality import compute_file_sha256
 from mp151.features import build_preprocessor
+from mp151.monitoring import monitoring_summary, population_stability_index, positive_predictions
+from mp151.retrain import chronological_split, retrain_and_compare
+
+__all__ = ["build_candidates", "chronological_split", "population_stability_index", "run"]
 
 
 def build_candidates(params):
@@ -40,35 +44,6 @@ def build_candidates(params):
             n_estimators=120, min_samples_leaf=5, random_state=params["training"]["seed"],
         ))),
     }
-
-
-def positive_predictions(model, features):
-    return np.maximum(model.predict(features), 0)
-
-
-def population_stability_index(reference, current, bins=10):
-    reference = reference.dropna().to_numpy()
-    current = current.dropna().to_numpy()
-    if not len(reference) or not len(current):
-        return None
-
-    edges = np.unique(np.quantile(reference, np.linspace(0, 1, bins + 1)))
-    interior = edges[1:-1]
-    if len(edges) == 1:
-        value = edges[0]
-        interior = [value, np.nextafter(float(value), np.inf)]
-    edges = [-np.inf, *interior, np.inf]
-    ref = np.maximum(np.histogram(reference, bins=edges)[0] / len(reference), 1e-6)
-    new = np.maximum(np.histogram(current, bins=edges)[0] / len(current), 1e-6)
-    return float(np.sum((new - ref) * np.log(new / ref)))
-
-
-def chronological_split(frame, fraction, date_column):
-    ordered = frame.sort_values(date_column, kind="stable")
-    split = int(len(ordered) * fraction)
-    if not 0 < split < len(ordered):
-        raise ValueError("A chronological split requires rows on both sides.")
-    return ordered.iloc[:split], ordered.iloc[split:]
 
 
 def save_bundle(path, bundle):
@@ -101,7 +76,6 @@ def run():
     name = settings["registered_model"]
     target = data["target_column"]
     date = data["date_column"]
-    group = data["group_column"]
     columns = data["numeric_features"] + data["categorical_features"]
     digest = compute_file_sha256(paths["raw_train"])
 
@@ -122,12 +96,12 @@ def run():
     winner = min(scores, key=lambda label: scores[label][0])
     validation_mae, best_run_id = scores[winner]
     baseline = clone(candidates[winner]).fit(train[columns], train[target])
-    later_fit, check = chronological_split(later, settings["later_train_fraction"], date)
-    expanded = pd.concat([train, later_fit], ignore_index=True)
-    retrained = clone(baseline).fit(expanded[columns], expanded[target])
-    baseline_mae = float(mean_absolute_error(check[target], positive_predictions(baseline, check[columns])))
-    retrained_mae = float(mean_absolute_error(check[target], positive_predictions(retrained, check[columns])))
-    promote = retrained_mae <= settings["promotion_ratio"] * baseline_mae
+    result = retrain_and_compare(
+        baseline, train, later, columns, target, date,
+        settings["later_train_fraction"], settings["promotion_ratio"],
+    )
+    retrained, expanded, promote = result.retrained, result.expanded, result.promote
+    baseline_mae, retrained_mae = result.baseline_mae, result.retrained_mae
     champ_model = retrained if promote else baseline
 
     versions = []
@@ -151,23 +125,16 @@ def run():
     MlflowClient().set_registered_model_alias(name, "champion", champ_version)
     save_bundle(paths["model"], {"model": champ_model, "version": str(champ_version)})
 
-    psi = {
-        column: population_stability_index(train[column], later[column], settings["psi_bins"])
-        for column in data["numeric_features"]
-    }
-    errors = later.assign(error=np.abs(later[target] - positive_predictions(baseline, later[columns])))
-    group_mae = errors.groupby(group)["error"].mean().to_dict()
-    most_drifted = max((key for key in psi if psi[key] is not None), key=psi.get, default=None)
+    summary = monitoring_summary(baseline, train, later, data, settings["psi_bins"])
     report = {
         "tracking": {
             "experiment_name": settings["experiment"], "best_run_id": best_run_id,
             "registered_model_name": name, "champion_version": int(champ_version), "val_mae": validation_mae,
         },
         "monitoring": {
-            "psi": psi, "most_drifted_feature": most_drifted, "mae_by_group": group_mae,
-            "worst_served_group": max(group_mae, key=group_mae.get),
+            **summary,
             "mae_v1_on_check": baseline_mae, "mae_v2_on_check": retrained_mae,
-            "decision": "promote" if promote else "keep",
+            "decision": result.decision,
         },
     }
     paths["drift_report"].parent.mkdir(parents=True, exist_ok=True)

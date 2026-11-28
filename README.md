@@ -72,6 +72,10 @@ set plus the first 70% of the date-sorted later data. Both versions are
 evaluated on the final 30%. The new model earns the `champion` alias when
 its MAE is at most 92% of the baseline error.
 
+The drift and per-outlet error checks live in `src/mp151/monitoring.py`,
+and the retrain-and-promote step lives in `src/mp151/retrain.py`, so each
+can be tested without MLflow or the raw data.
+
 A successful run writes `models/model.joblib`,
 `reports/drift_report.json`, and `predictions/holdout_predictions.csv`.
 Run `python -m mp151.predict_holdout` to rescore the holdout features with
@@ -107,7 +111,8 @@ report at `/service/reports/drift_report.json` to serve the corresponding
 monitoring results.
 
 The Kubernetes manifests launch a two-replica demo. Load the image into the
-local cluster before applying them.
+local cluster before applying them. A pod receives traffic only once `/ready`
+confirms a forecast model is loaded; `/health` keeps the liveness check.
 
 ```sh
 kubectl apply -f k8s/
