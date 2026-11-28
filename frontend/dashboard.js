@@ -10,6 +10,7 @@ let pending = false;
 let forecastValues;
 let planningEnabled = false;
 let planningRequest;
+const aiPreview = get("ai-preview");
 const planButton = get("generate-plan");
 const planStatus = get("planning-status");
 const planTips = get("planning-tips");
@@ -20,6 +21,7 @@ function clearResult() {
   error.hidden = true;
   clearLocalizedForecast();
   forecastValues = undefined;
+  aiPreview.hidden = !aiPreview.textContent;
   planningRequest?.abort();
   planningRequest = undefined;
   get("production-plan").hidden = true;
@@ -82,6 +84,7 @@ form.addEventListener("submit", async (event) => {
     showModel(result.mode, result.model_version);
     setLocalizedForecast(values);
     forecastValues = values;
+    aiPreview.hidden = true;
     get("production-plan").hidden = !planningEnabled;
   } catch (failure) {
     error.textContent = failure instanceof TypeError ? "Could not reach the forecast service. Try again." : failure.message;
@@ -191,10 +194,26 @@ planButton.addEventListener("click", async () => {
   }
 });
 
-read("/api/dashboard").then(({ languages, planning_enabled: canPlan, netdata_url: netdataUrl }) => {
+read("/api/dashboard").then(({
+  languages,
+  planning_enabled: canPlan,
+  planning_providers: providers,
+  netdata_url: netdataUrl,
+}) => {
   planningEnabled = canPlan;
   get("production-plan").hidden = !forecastValues || !planningEnabled;
   configureLanguages(languages);
+
+  const aiFeatures = [];
+  if (Object.keys(languages).length) aiFeatures.push("Sarvam AI for translation and audio");
+  const [primary, fallback] = providers;
+  if (primary) {
+    const fallbackText = fallback ? ` with ${fallback} as a fallback` : "";
+    aiFeatures.push(`${primary} for planning tips${fallbackText}`);
+    get("planning-provider").textContent = `Powered by ${primary}${fallbackText}.`;
+  }
+  aiPreview.textContent = aiFeatures.length ? `After forecasting, use ${aiFeatures.join(" or ")}.` : "";
+  aiPreview.hidden = Boolean(forecastValues) || !aiFeatures.length;
   if (netdataUrl && /^https?:\/\//i.test(netdataUrl)) {
     get("netdata-dashboard").href = netdataUrl;
     get("netdata-dashboard").hidden = false;
