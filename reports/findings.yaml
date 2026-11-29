@@ -39,7 +39,7 @@ data_issues:
 
 tracking:
   experiment_name: "mp151-bread-sales"
-  best_run_id: "069d2a6d7c0641b88dfcf66ee8a67ebf"        # the MLflow run id of your v1 model
+  best_run_id: "02dce12e17434df7bc5ac0dac20649e0"        # the MLflow run id of your v1 model
   registered_model_name: "mp151-bread-sales"
   champion_version: 2
 

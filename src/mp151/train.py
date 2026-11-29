@@ -11,9 +11,9 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from sklearn.compose import TransformedTargetRegressor
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Ridge
-from sklearn.metrics import mean_absolute_error
+from sklearn.metrics import mean_absolute_error, root_mean_squared_error
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import PolynomialFeatures
 
@@ -31,6 +31,7 @@ def build_candidates(params):
     def pipeline(*steps):
         return Pipeline([("features", build_preprocessor(params)), *steps])
 
+    seed = params["training"]["seed"]
     return {
         "ridge": pipeline(("regression", Ridge(alpha=1))),
         "log_ridge": pipeline(("regression", TransformedTargetRegressor(
@@ -41,7 +42,13 @@ def build_candidates(params):
             ("regression", Ridge(alpha=10)),
         ),
         "random_forest": pipeline(("regression", RandomForestRegressor(
-            n_estimators=120, min_samples_leaf=5, random_state=params["training"]["seed"],
+            n_estimators=200, max_depth=10, min_samples_leaf=3, random_state=seed,
+        ))),
+        "gradient_boosting": pipeline(("regression", GradientBoostingRegressor(
+            n_estimators=200, learning_rate=0.05, max_depth=4, random_state=seed,
+        ))),
+        "hist_gbdt": pipeline(("regression", HistGradientBoostingRegressor(
+            max_iter=200, learning_rate=0.05, max_depth=5, random_state=seed,
         ))),
     }
 
@@ -71,7 +78,7 @@ def run():
     from mlflow import MlflowClient
 
     root = resolve_path(".")
-    mlflow.set_tracking_uri(f"sqlite:///{root / 'mlflow.db'}")
+    mlflow.set_tracking_uri(f"sqlite:///{(root / 'mlflow.db').as_posix()}")
     mlflow.set_experiment(settings["experiment"])
     name = settings["registered_model"]
     target = data["target_column"]
@@ -81,20 +88,29 @@ def run():
 
     train = clean_bakery_dataframe(pd.read_csv(paths["raw_train"]), params)
     later = clean_bakery_dataframe(pd.read_csv(paths["raw_later"]), params, is_training=False)
+    sort_columns = [date, data["id_column"]]
+    train = train.sort_values(sort_columns)
+    later = later.sort_values(sort_columns)
     fit, validation = chronological_split(train, 1 - settings["validation_fraction"], date)
     candidates = build_candidates(params)
     scores = {}
-    for label, candidate in candidates.items():
-        with mlflow.start_run(run_name=label) as active:
-            mlflow.log_param("model", label)
-            mlflow.log_param("data_sha256", digest)
+    for label in settings.get("candidates", candidates):
+        candidate = candidates[label]
+        with mlflow.start_run(run_name=f"v1_candidate_{label}"):
+            mlflow.log_params({
+                "model": label, "data_sha256": digest, "seed": settings["seed"],
+                "train_rows": len(fit), "val_rows": len(validation),
+            })
             candidate.fit(fit[columns], fit[target])
-            error = mean_absolute_error(validation[target], positive_predictions(candidate, validation[columns]))
-            mlflow.log_metric("val_mae", error)
-            scores[label] = (float(error), active.info.run_id)
+            predictions = positive_predictions(candidate, validation[columns])
+            scores[label] = float(mean_absolute_error(validation[target], predictions))
+            mlflow.log_metrics({
+                "val_mae": scores[label],
+                "val_rmse": root_mean_squared_error(validation[target], predictions),
+            })
 
-    winner = min(scores, key=lambda label: scores[label][0])
-    validation_mae, best_run_id = scores[winner]
+    winner = min(scores, key=scores.get)
+    validation_mae = scores[winner]
     baseline = clone(candidates[winner]).fit(train[columns], train[target])
     result = retrain_and_compare(
         baseline, train, later, columns, target, date,
@@ -104,12 +120,12 @@ def run():
     baseline_mae, retrained_mae = result.baseline_mae, result.retrained_mae
     champ_model = retrained if promote else baseline
 
-    versions = []
+    versions = {}
     for label, model, error, example in [
         ("baseline", baseline, baseline_mae, train),
         ("retrained", retrained, retrained_mae, expanded),
     ]:
-        with mlflow.start_run(run_name=label):
+        with mlflow.start_run(run_name=label) as active:
             mlflow.log_param("model", winner)
             mlflow.log_param("data_sha256", digest)
             if label == "retrained":
@@ -119,16 +135,19 @@ def run():
                 model, name="model", input_example=example[columns].head(3),
                 registered_model_name=name, serialization_format="cloudpickle",
             )
-            versions.append(info.registered_model_version)
+            versions[label] = (str(info.registered_model_version), active.info.run_id)
 
-    champ_version = versions[int(promote)]
+    champ_version, champ_run_id = versions["retrained" if promote else "baseline"]
     MlflowClient().set_registered_model_alias(name, "champion", champ_version)
-    save_bundle(paths["model"], {"model": champ_model, "version": str(champ_version)})
+    save_bundle(paths["model"], {
+        "model": champ_model, "version": champ_version, "model_name": winner,
+        "run_id": champ_run_id, "data_sha256": digest,
+    })
 
     summary = monitoring_summary(baseline, train, later, data, settings["psi_bins"])
     report = {
         "tracking": {
-            "experiment_name": settings["experiment"], "best_run_id": best_run_id,
+            "experiment_name": settings["experiment"], "best_run_id": versions["baseline"][1],
             "registered_model_name": name, "champion_version": int(champ_version), "val_mae": validation_mae,
         },
         "monitoring": {

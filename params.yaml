@@ -28,10 +28,13 @@ cleaning:
     wkday: weekday
     wknd: weekend
     fest: festival
+    "fes.": festival
+    "wee.": weekend
 training:
   experiment: mp151-bread-sales
   registered_model: mp151-bread-sales
-  seed: 151
+  seed: 42
+  candidates: [ridge, poly2_ridge, random_forest, gradient_boosting, hist_gbdt]
   validation_fraction: 0.2
   later_train_fraction: 0.7
   promotion_ratio: 0.92

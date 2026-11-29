@@ -1,0 +1,39 @@
+artifact_path: models/registry/v2
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.pkl
+    predict_fn: predict
+    python_version: 3.12.14
+  sklearn:
+    code: null
+    pickled_model: model.pkl
+    serialization_format: cloudpickle
+    sklearn_version: 1.9.1
+    skops_trusted_types: null
+is_signature_from_type_hint: false
+mlflow_version: 3.15.0
+model_id: m-02f033612fc2484cb0540cb2d6f46d3c
+model_size_bytes: 4962
+model_uuid: m-02f033612fc2484cb0540cb2d6f46d3c
+prompts: null
+run_id: 066d9a54dc7f423d8972ebd3f6466ff0
+saved_input_example_info:
+  artifact_path: input_example.json
+  pandas_orient: split
+  serving_input_path: serving_input_example.json
+  type: dataframe
+signature:
+  inputs: '[{"type": "double", "name": "price_rs", "required": true}, {"type": "double",
+    "name": "temp_c", "required": true}, {"type": "long", "name": "footfall_index",
+    "required": true}, {"type": "double", "name": "competitor_shops", "required":
+    true}, {"type": "double", "name": "shelf_hours", "required": true}, {"type": "double",
+    "name": "orders_previous_day", "required": true}, {"type": "string", "name": "day_type",
+    "required": true}, {"type": "string", "name": "outlet", "required": true}]'
+  outputs: '[{"type": "double", "required": true}]'
+  params: null
+type_hint_from_example: false
+utc_time_created: '2026-11-29 06:31:12.834590'

@@ -64,7 +64,7 @@ python -m mp151.cleaning
 python -m mp151.train
 ```
 
-Training applies the cleaning rules in `params.yaml`, compares four candidates
+Training applies the cleaning rules in `params.yaml`, compares five candidates
 on a chronological validation split, and tracks the candidate runs in SQLite
 at `mlflow.db`. It measures drift using 10 quantile bins and calculates
 baseline MAE by outlet. It then fits a candidate on the original training
@@ -78,8 +78,14 @@ can be tested without MLflow or the raw data.
 
 A successful run writes `models/model.joblib`,
 `reports/drift_report.json`, and `predictions/holdout_predictions.csv`.
-Run `python -m mp151.predict_holdout` to rescore the holdout features with
-the existing bundle. Restart the serving process with the bundle available
+The checked-in MLflow database records the five candidate runs and both
+registered models. Repeating training adds new runs and registry versions.
+To reproduce the submitted predictions,
+run `python -m mp151.predict_holdout`. It resolves the database's `champion`
+alias and writes one prediction per holdout ID in input order. Both registered
+models are included under `models/registry/`. FastAPI uses `models/model.joblib`,
+which also supports standalone scoring when the database is absent.
+Restart the serving process with the bundle available
 to load the latest champion.
 
 ```sh
