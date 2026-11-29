@@ -1,9 +1,12 @@
+from collections.abc import Mapping
 from contextlib import ExitStack, asynccontextmanager
 import json
 import logging
-from math import floor
+from math import floor, isfinite
 import os
+from pathlib import Path
 from time import perf_counter
+from typing import Any
 
 import httpx
 import joblib
@@ -26,6 +29,36 @@ prediction_log = prediction_logger()
 frontend = resolve_path("frontend")
 
 
+def _load_champion_bundle(path: Path) -> tuple[Any, str] | None:
+    """Load and validate a saved champion bundle without crashing startup."""
+    try:
+        bundle = joblib.load(path)
+    except Exception:
+        logger.exception("Failed to load champion model bundle from %s", path)
+        return None
+
+    if not isinstance(bundle, Mapping):
+        logger.error("Invalid model bundle at %s: expected mapping, got %s", path, type(bundle).__name__)
+        return None
+
+    if "model" not in bundle or "version" not in bundle:
+        logger.error("Invalid model bundle at %s: missing required 'model' or 'version' key", path)
+        return None
+
+    model = bundle["model"]
+    version = bundle["version"]
+    if model is None or not callable(getattr(model, "predict", None)):
+        logger.error("Invalid model bundle at %s: 'model' has no callable predict method", path)
+        return None
+
+    version_text = str(version).strip() if version is not None else ""
+    if not version_text:
+        logger.error("Invalid model bundle at %s: 'version' must be non-empty", path)
+        return None
+
+    return model, version_text
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.metrics = Metrics()
@@ -37,10 +70,10 @@ async def lifespan(app: FastAPI):
     app.state.mode = "unavailable"
 
     if path.is_file():
-        bundle = joblib.load(path)
-        app.state.model = bundle["model"]
-        app.state.model_version = str(bundle["version"])
-        app.state.mode = "champion"
+        loaded = _load_champion_bundle(path)
+        if loaded is not None:
+            app.state.model, app.state.model_version = loaded
+            app.state.mode = "champion"
     elif os.getenv("MP151_DEMO") == "1":
         app.state.model = build_demo_model(params)
         app.state.model_version = "demo"
@@ -160,8 +193,16 @@ def predict_sales(payload: PredictionRequest, request: Request) -> PredictionRes
         raise HTTPException(503, "The champion model is unavailable. Train it or enable demo mode.")
     features = payload.model_dump()
     start = perf_counter()
-    with state.metrics.inference_duration.time():
-        estimate = max(0.0, float(state.model.predict(pd.DataFrame([features]))[0]))
+    try:
+        with state.metrics.inference_duration.time():
+            raw_estimate = float(state.model.predict(pd.DataFrame([features]))[0])
+    except Exception:
+        logger.exception("Model inference failed in %s mode (version=%s)", state.mode, state.model_version)
+        raise HTTPException(500, "Prediction failed due to an internal model error.") from None
+    if not isfinite(raw_estimate):
+        logger.error("Model inference returned non-finite value in %s mode (version=%s)", state.mode, state.model_version)
+        raise HTTPException(500, "Prediction failed due to an internal model error.")
+    estimate = max(0.0, raw_estimate)
     prediction_log.info("prediction", extra={"fields": {
         **features,
         "prediction": round(estimate, 2),

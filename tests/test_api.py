@@ -1,13 +1,29 @@
 from datetime import datetime
 import json
+import logging
+from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sklearn.dummy import DummyRegressor
 
 from app import main
+from app.logging_config import JSONFormatter
+from app.schemas import PredictionResponse
+
+
+class _FailingModel:
+    def predict(self, _features):
+        raise RuntimeError("secret internal stack detail")
+
+
+class _BrokenStr:
+    def __str__(self):
+        raise RuntimeError("cannot stringify")
 
 
 EXAMPLE = {
@@ -103,3 +119,104 @@ def test_prediction_json_log_contains_required_fields(monkeypatch, without_artif
     assert entry["model_version"] == "demo"
     assert entry["mode"] == "demo"
     assert isinstance(entry["latency_ms"], (int, float)) and entry["latency_ms"] >= 0
+
+
+@pytest.mark.parametrize(
+    "artifact",
+    [
+        b"not-a-joblib-file",
+        ["not", "a", "dict"],
+        {"model": DummyRegressor(strategy="constant", constant=100.0)},
+        {"version": "2"},
+        {"model": "not-callable", "version": "2"},
+        {"model": DummyRegressor(strategy="constant", constant=100.0), "version": "   "},
+    ],
+)
+def test_corrupted_or_invalid_model_bundle_starts_unavailable(monkeypatch, tmp_path, without_artifacts, caplog, artifact):
+    monkeypatch.delenv("MP151_DEMO", raising=False)
+    bundle_path = tmp_path / "models" / "model.joblib"
+    bundle_path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(artifact, bytes):
+        bundle_path.write_bytes(artifact)
+    else:
+        joblib.dump(artifact, bundle_path)
+
+    with caplog.at_level(logging.ERROR, logger="app.main"):
+        with TestClient(main.app) as client:
+            assert client.get("/health").json() == {"status": "ok"}
+            assert client.get("/ready").status_code == 503
+            assert client.get("/api/model").json() == {"mode": "unavailable", "model_version": None}
+            assert client.post("/predict", json=EXAMPLE).status_code == 503
+    assert caplog.records
+
+
+def test_inference_failure_returns_controlled_500_without_leaking_details(monkeypatch, tmp_path, without_artifacts, caplog):
+    monkeypatch.delenv("MP151_DEMO", raising=False)
+    bundle_path = tmp_path / "models" / "model.joblib"
+    bundle_path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump({"model": _FailingModel(), "version": "2"}, bundle_path)
+
+    with caplog.at_level(logging.ERROR, logger="app.main"):
+        with TestClient(main.app) as client:
+            response = client.post("/predict", json=EXAMPLE)
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Prediction failed due to an internal model error."
+    assert "secret internal stack detail" not in response.text
+    assert "Model inference failed" in caplog.text
+    assert "secret internal stack detail" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"prediction": -0.1, "model_version": "2", "mode": "champion"},
+        {"prediction": float("nan"), "model_version": "2", "mode": "champion"},
+        {"prediction": float("inf"), "model_version": "2", "mode": "champion"},
+        {"prediction": 10.0, "model_version": "", "mode": "champion"},
+        {"prediction": 10.0, "model_version": "   ", "mode": "champion"},
+        {"prediction": 10.0, "model_version": "2", "mode": "unavailable"},
+    ],
+)
+def test_prediction_response_validation_rejects_invalid_values(payload):
+    with pytest.raises(ValidationError):
+        PredictionResponse(**payload)
+
+
+def test_json_formatter_handles_numpy_and_unserializable_values():
+    formatter = JSONFormatter()
+    record = logging.LogRecord(
+        name="mp151.predictions",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="prediction",
+        args=(),
+        exc_info=None,
+    )
+    record.fields = {
+        "competitor_shops": np.int64(6),
+        "shelf_hours": np.float32(12.5),
+        "prediction": np.float64(322.25),
+        "is_peak": np.bool_(True),
+        "series": np.array([1, 2]),
+        "artifact": Path("models/model.joblib"),
+        "broken": _BrokenStr(),
+    }
+    entry = json.loads(formatter.format(record))
+    assert datetime.fromisoformat(entry["time"]).tzinfo is not None
+    assert entry["competitor_shops"] == 6
+    assert entry["shelf_hours"] == 12.5
+    assert entry["prediction"] == 322.25
+    assert entry["is_peak"] is True
+    assert entry["series"] == [1, 2]
+    assert entry["artifact"].endswith("model.joblib")
+    assert entry["broken"] == "'_BrokenStr'"
+
+    circular = {}
+    circular["self"] = circular
+    record.fields = {"circular": circular}
+    fallback = json.loads(formatter.format(record))
+    assert datetime.fromisoformat(fallback["time"]).tzinfo is not None
+    assert fallback["message"] == "prediction"
+    assert "logging_error" in fallback

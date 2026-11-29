@@ -1,15 +1,51 @@
+# Virtual environments
 .venv
+venv
+
+# Version control, CI, and DVC metadata
 .dvc
+.dvcignore
 .git
+.gitattributes
+.github
+.gitignore
+
+# Data, models, predictions, and MLflow state
 data
 models
 predictions
 mlruns
 mlartifacts
 mlflow.db*
+
+# Python and test caches
 **/__pycache__
+**/*.py[cod]
+*.egg-info
+.coverage
+.mypy_cache
 .pytest_cache
+.ruff_cache
+htmlcov
+
+# Non-runtime repository files
+README.md
+compose.yaml
+k8s
+monitoring
+output
+pyproject.toml
+requirements-dev.txt
+tests
+
+# Editor and OS files
+.DS_Store
+.idea
+.vscode
+Thumbs.db
 
 # Local credentials and Compose settings
 .env
 .env.*
+*.key
+*.pem
